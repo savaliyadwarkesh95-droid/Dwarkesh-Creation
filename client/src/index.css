@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #faf6ee;
+    color: #1f1a17;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom scrollbar for clean UI */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f4ecdc;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbbba0;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8f0b0b;
+}
+
+/* Invoice Paper Styles (supports dynamic background & accent colors) */
+.invoice-paper {
+  width: 794px;
+  min-height: 1123px;
+  background-color: #f6e9a6;
+  color: #8f0b0b;
+  padding: 20px 22px;
+  box-sizing: border-box;
+  font-family: 'Arimo', Arial, Helvetica, sans-serif;
+  position: relative;
+  transition: background-color 0.2s ease;
+}
+
+.invoice-outer-frame {
+  border: 2px solid currentColor;
+  border-radius: 12px;
+  min-height: 1083px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.invoice-serif-title {
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+}
+
+.invoice-editable-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: inherit;
+  font-family: inherit;
+  width: 100%;
+  transition: background-color 0.15s ease;
+}
+
+.invoice-editable-input:hover {
+  background-color: rgba(0, 0, 0, 0.045);
+}
+
+.invoice-editable-input:focus {
+  background-color: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(143, 11, 11, 0.35);
+  border-radius: 2px;
+}
+
+.invoice-editable-input::placeholder {
+  opacity: 0.45;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    transform: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+}
