@@ -799,9 +799,27 @@ export default function CreateInvoicePage() {
                 Party Auto-Fill
               </span>
               <select
-                value=""
+                value={
+                  savedParties.find(
+                    (p) =>
+                      p.partyName.trim().toLowerCase() ===
+                      invoice.partyName.trim().toLowerCase()
+                  )?._id || ''
+                }
                 onChange={(e) => {
-                  const chosen = savedParties.find((p) => p._id === e.target.value);
+                  const val = e.target.value;
+                  if (!val) {
+                    setInvoice((prev) => ({
+                      ...prev,
+                      partyName: '',
+                      partyAddressLine1: '',
+                      partyAddressLine2: '',
+                      partyGst: '',
+                      partyPhone: '',
+                    }));
+                    return;
+                  }
+                  const chosen = savedParties.find((p) => p._id === val);
                   if (chosen) applyPartyToInvoice(chosen);
                 }}
                 className="w-full sm:max-w-sm rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-[#221A15] outline-none focus:border-maroon-700"

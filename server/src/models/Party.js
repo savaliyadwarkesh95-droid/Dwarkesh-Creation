@@ -32,3 +32,4 @@ partySchema.index({ user: 1, updatedAt: -1 });
 
 const Party = mongoose.model('Party', partySchema);
 export default Party;
+
