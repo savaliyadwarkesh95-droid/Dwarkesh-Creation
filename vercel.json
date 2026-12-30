@@ -14,7 +14,7 @@
       "destination": "/api/index.js"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|google9dcb6cd1084b1365\\.html).*)",
       "destination": "/index.html"
     }
   ]
