@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -233,6 +233,36 @@ export default function CreateInvoicePage() {
       partyPhone: party.phone || '',
     }));
   };
+
+  // O(1) lookup maps + memoized autocomplete suggestions
+  const { partyByIdMap, partyIdByLowerName } = useMemo(() => {
+    const byId = new Map();
+    const byLower = new Map();
+    for (const p of savedParties) {
+      byId.set(p._id, p);
+      byLower.set(p.partyName.trim().toLowerCase(), p._id);
+    }
+    return { partyByIdMap: byId, partyIdByLowerName: byLower };
+  }, [savedParties]);
+
+  const selectedPartyId = useMemo(() => {
+    const needle = invoice.partyName.trim().toLowerCase();
+    return needle ? partyIdByLowerName.get(needle) || '' : '';
+  }, [partyIdByLowerName, invoice.partyName]);
+
+  const partySuggestions = useMemo(() => {
+    const needle = invoice.partyName.trim().toLowerCase();
+    if (needle.length < 2) return [];
+    const matches = [];
+    for (const p of savedParties) {
+      const lower = p.partyName.toLowerCase();
+      if (lower !== needle && lower.includes(needle)) {
+        matches.push(p);
+        if (matches.length >= 4) break;
+      }
+    }
+    return matches;
+  }, [savedParties, invoice.partyName]);
 
   useEffect(() => {
     let active = true;
@@ -799,13 +829,7 @@ export default function CreateInvoicePage() {
                 Party Auto-Fill
               </span>
               <select
-                value={
-                  savedParties.find(
-                    (p) =>
-                      p.partyName.trim().toLowerCase() ===
-                      invoice.partyName.trim().toLowerCase()
-                  )?._id || ''
-                }
+                value={selectedPartyId}
                 onChange={(e) => {
                   const val = e.target.value;
                   if (!val) {
@@ -819,7 +843,7 @@ export default function CreateInvoicePage() {
                     }));
                     return;
                   }
-                  const chosen = savedParties.find((p) => p._id === val);
+                  const chosen = partyByIdMap.get(val);
                   if (chosen) applyPartyToInvoice(chosen);
                 }}
                 className="w-full sm:max-w-sm rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-[#221A15] outline-none focus:border-maroon-700"
@@ -859,36 +883,22 @@ export default function CreateInvoicePage() {
           </div>
 
           {/* Live autocomplete suggestion chips when typing M/s. */}
-          {invoice.partyName.trim().length >= 2 &&
-            savedParties.some(
-              (p) =>
-                p.partyName.toLowerCase().includes(invoice.partyName.trim().toLowerCase()) &&
-                p.partyName.toLowerCase() !== invoice.partyName.trim().toLowerCase()
-            ) && (
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EFE5D2] pt-2.5">
-                <span className="text-[11px] font-bold text-[#7C6755]">Suggestions:</span>
-                {savedParties
-                  .filter(
-                    (p) =>
-                      p.partyName
-                        .toLowerCase()
-                        .includes(invoice.partyName.trim().toLowerCase()) &&
-                      p.partyName.toLowerCase() !== invoice.partyName.trim().toLowerCase()
-                  )
-                  .slice(0, 4)
-                  .map((p) => (
-                    <button
-                      key={p._id}
-                      type="button"
-                      onClick={() => applyPartyToInvoice(p)}
-                      className="inline-flex items-center gap-1 rounded-full border border-maroon-700/25 bg-maroon-50 px-3 py-1 text-xs font-bold text-maroon-800 hover:bg-maroon-100"
-                    >
-                      {p.partyName}
-                      {p.partyGst ? ` • ${p.partyGst}` : ''}
-                    </button>
-                  ))}
-              </div>
-            )}
+          {partySuggestions.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EFE5D2] pt-2.5">
+              <span className="text-[11px] font-bold text-[#7C6755]">Suggestions:</span>
+              {partySuggestions.map((p) => (
+                <button
+                  key={p._id}
+                  type="button"
+                  onClick={() => applyPartyToInvoice(p)}
+                  className="inline-flex items-center gap-1 rounded-full border border-maroon-700/25 bg-maroon-50 px-3 py-1 text-xs font-bold text-maroon-800 hover:bg-maroon-100"
+                >
+                  {p.partyName}
+                  {p.partyGst ? ` • ${p.partyGst}` : ''}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Collapsible Party Directory Manager */}
           {showPartyManager && (

@@ -23,7 +23,7 @@ router.get('/', async (req, res) => {
       ];
     }
 
-    const parties = await Party.find(filter).sort({ updatedAt: -1 }).limit(200);
+    const parties = await Party.find(filter).sort({ updatedAt: -1 }).limit(200).lean();
     res.json({ parties });
   } catch (err) {
     console.error('List parties error:', err);

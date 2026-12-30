@@ -25,7 +25,8 @@ router.get('/next-number', async (req, res) => {
   try {
     const latest = await Invoice.findOne({ user: req.user._id })
       .sort({ createdAt: -1 })
-      .select('invoiceNo');
+      .select('invoiceNo')
+      .lean();
 
     const nextInvoiceNo = computeNextInvoiceNumber(latest?.invoiceNo);
     res.json({ nextInvoiceNo });
@@ -35,33 +36,22 @@ router.get('/next-number', async (req, res) => {
   }
 });
 
-// GET /api/invoices - List saved invoices & stats (read-only archive)
+// GET /api/invoices - List saved invoices & stats using MongoDB aggregation + lean queries
 router.get('/', async (req, res) => {
   try {
-    const { search = '', sort = 'newest' } = req.query;
-    const baseFilter = { user: req.user._id };
+    const {
+      search = '',
+      sort = 'newest',
+      limit = '',
+      summaryOnly = 'false',
+      includeStats = 'true',
+    } = req.query;
 
-    const allUserInvoices = await Invoice.find(baseFilter).select(
-      'totalAfterTax createdAt invoiceNo'
-    );
-
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    let totalRevenue = 0;
-    let thisMonthCount = 0;
-    let thisMonthRevenue = 0;
-
-    for (const inv of allUserInvoices) {
-      const amount = Number(inv.totalAfterTax) || 0;
-      totalRevenue += amount;
-      if (new Date(inv.createdAt) >= startOfMonth) {
-        thisMonthCount += 1;
-        thisMonthRevenue += amount;
-      }
-    }
+    const userId = new mongoose.Types.ObjectId(req.user._id);
+    const baseFilter = { user: userId };
 
     const queryFilter = { ...baseFilter };
-    const trimmedSearch = search.trim();
+    const trimmedSearch = String(search).trim();
     if (trimmedSearch) {
       const regex = new RegExp(trimmedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       queryFilter.$or = [
@@ -78,22 +68,76 @@ router.get('/', async (req, res) => {
     else if (sort === 'highest') sortSpec = { totalAfterTax: -1, createdAt: -1 };
     else if (sort === 'lowest') sortSpec = { totalAfterTax: 1, createdAt: -1 };
 
-    const invoices = await Invoice.find(queryFilter).sort(sortSpec);
+    let invoicesQuery = Invoice.find(queryFilter).sort(sortSpec);
+    if (summaryOnly === 'true') {
+      invoicesQuery = invoicesQuery.select(
+        '_id invoiceNo invoiceDate partyName totalAfterTax createdAt items.srNo'
+      );
+    }
+    const parsedLimit = parseInt(limit, 10);
+    if (Number.isFinite(parsedLimit) && parsedLimit > 0) {
+      invoicesQuery = invoicesQuery.limit(Math.min(parsedLimit, 500));
+    }
 
-    const latestInv = await Invoice.findOne(baseFilter)
-      .sort({ createdAt: -1 })
-      .select('invoiceNo createdAt');
+    const shouldIncludeStats = includeStats !== 'false';
+    const startOfMonth = new Date();
+    startOfMonth.setDate(1);
+    startOfMonth.setHours(0, 0, 0, 0);
 
-    res.json({
-      invoices,
-      stats: {
-        totalInvoices: allUserInvoices.length,
-        totalRevenue: Number(totalRevenue.toFixed(2)),
-        thisMonthCount,
-        thisMonthRevenue: Number(thisMonthRevenue.toFixed(2)),
-        latestInvoiceNo: latestInv?.invoiceNo || null,
-      },
-    });
+    const [invoices, aggResult] = await Promise.all([
+      invoicesQuery.lean(),
+      shouldIncludeStats
+        ? Invoice.aggregate([
+            { $match: baseFilter },
+            {
+              $facet: {
+                overall: [
+                  {
+                    $group: {
+                      _id: null,
+                      totalInvoices: { $sum: 1 },
+                      totalRevenue: { $sum: '$totalAfterTax' },
+                    },
+                  },
+                ],
+                thisMonth: [
+                  { $match: { createdAt: { $gte: startOfMonth } } },
+                  {
+                    $group: {
+                      _id: null,
+                      thisMonthCount: { $sum: 1 },
+                      thisMonthRevenue: { $sum: '$totalAfterTax' },
+                    },
+                  },
+                ],
+                latest: [
+                  { $sort: { createdAt: -1 } },
+                  { $limit: 1 },
+                  { $project: { invoiceNo: 1 } },
+                ],
+              },
+            },
+          ])
+        : Promise.resolve(null),
+    ]);
+
+    let stats = null;
+    if (aggResult) {
+      const facet = aggResult[0] || {};
+      const overall = facet.overall?.[0] || {};
+      const month = facet.thisMonth?.[0] || {};
+      const latest = facet.latest?.[0] || {};
+
+      stats = {
+        totalInvoices: overall.totalInvoices || 0,
+        totalRevenue: Number((overall.totalRevenue || 0).toFixed(2)),
+        thisMonthCount: month.thisMonthCount || 0,
+        thisMonthRevenue: Number((month.thisMonthRevenue || 0).toFixed(2)),
+        latestInvoiceNo: latest.invoiceNo || null,
+      };
+    }
+
+    res.json({ invoices, ...(stats ? { stats } : {}) });
   } catch (err) {
     console.error('List invoices error:', err);
     res.status(500).json({ message: 'Failed to load invoice history.' });
@@ -108,7 +152,7 @@ router.get('/:id', async (req, res) => {
       return res.status(400).json({ message: 'Invalid invoice ID.' });
     }
 
-    const invoice = await Invoice.findOne({ _id: id, user: req.user._id });
+    const invoice = await Invoice.findOne({ _id: id, user: req.user._id }).lean();
     if (!invoice) {
       return res.status(404).json({ message: 'Invoice not found.' });
     }
@@ -142,7 +186,9 @@ router.post('/', async (req, res) => {
     const duplicate = await Invoice.findOne({
       user: req.user._id,
       invoiceNo,
-    });
+    })
+      .select('_id')
+      .lean();
     if (duplicate) {
       return res.status(409).json({
         message: `Invoice No. "${invoiceNo}" already exists in your history. Please use a new Invoice No.`,
@@ -242,23 +288,27 @@ router.post('/', async (req, res) => {
       signatoryTitle: payload.signatoryTitle?.trim() || 'Proprietor',
     });
 
-    // Remember party in directory automatically for future auto-fill
+    // Single atomic upsert into Party directory (eliminates extra Party.findOne round-trip)
     try {
       const partyNameLower = partyName.toLowerCase();
-      const existingParty = await Party.findOne({ user: req.user._id, partyNameLower });
+      const setDoc = {
+        user: req.user._id,
+        partyName,
+        partyNameLower,
+        partyAddressLine1: payload.partyAddressLine1?.trim() || '',
+        partyAddressLine2: payload.partyAddressLine2?.trim() || '',
+        partyGst: (payload.partyGst || '').trim().toUpperCase(),
+      };
+      const trimmedPhone = payload.partyPhone?.trim();
+      if (trimmedPhone) {
+        setDoc.phone = trimmedPhone;
+      }
+
       await Party.findOneAndUpdate(
         { user: req.user._id, partyNameLower },
-        {
-          $set: {
-            user: req.user._id,
-            partyName,
-            partyNameLower,
-            partyAddressLine1: payload.partyAddressLine1?.trim() || '',
-            partyAddressLine2: payload.partyAddressLine2?.trim() || '',
-            partyGst: (payload.partyGst || '').trim().toUpperCase(),
-            phone: payload.partyPhone?.trim() || existingParty?.phone || '',
-          },
-        },
+        trimmedPhone
+          ? { $set: setDoc }
+          : { $set: setDoc, $setOnInsert: { phone: '' } },
         { upsert: true }
       );
     } catch (partyErr) {

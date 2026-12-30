@@ -12,7 +12,7 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 // GET /api/template - Fetch logged-in user's saved default invoice template
 router.get('/', async (req, res) => {
   try {
-    const template = await UserTemplate.findOne({ user: req.user._id });
+    const template = await UserTemplate.findOne({ user: req.user._id }).lean();
     res.json({ template: template || null });
   } catch (err) {
     console.error('Get user template error:', err);

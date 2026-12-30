@@ -34,10 +34,14 @@ export default function DashboardPage() {
     let active = true;
     async function loadDashboard() {
       try {
-        const res = await invoiceApi.list({ sort: 'newest' });
+        const res = await invoiceApi.list({
+          sort: 'newest',
+          limit: 5,
+          summaryOnly: true,
+        });
         if (!active) return;
         setStats(res.stats || {});
-        setRecentInvoices((res.invoices || []).slice(0, 5));
+        setRecentInvoices(res.invoices || []);
       } catch (err) {
         console.error('Dashboard load error:', err);
       } finally {

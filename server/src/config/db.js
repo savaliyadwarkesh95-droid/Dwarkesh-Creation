@@ -32,7 +32,11 @@ const connectDB = async () => {
     cached.promise = mongoose
       .connect(uri, {
         dbName: 'dwarkesh_creation',
+        maxPoolSize: 10,
+        minPoolSize: 1,
         serverSelectionTimeoutMS: 10000,
+        socketTimeoutMS: 20000,
+        connectTimeoutMS: 10000,
       })
       .then((mongooseInstance) => {
         console.log(

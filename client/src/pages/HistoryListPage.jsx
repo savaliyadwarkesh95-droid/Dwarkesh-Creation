@@ -42,7 +42,11 @@ export default function HistoryListPage() {
       setLoading(true);
       setError('');
       try {
-        const res = await invoiceApi.list({ search, sort });
+        const res = await invoiceApi.list({
+          search,
+          sort,
+          includeStats: false,
+        });
         if (active) setInvoices(res.invoices || []);
       } catch (err) {
         if (active) setError(err.message || 'Failed to load invoice history.');
@@ -57,19 +61,30 @@ export default function HistoryListPage() {
     };
   }, [search, sort]);
 
+  // Precompute month keys once per invoice array instead of per filter/sort pass
+  const invoicesWithMonth = useMemo(
+    () =>
+      invoices.map((inv) => ({
+        inv,
+        monthKey: getInvoiceMonthKey(inv),
+      })),
+    [invoices]
+  );
+
   const availableMonths = useMemo(() => {
     const keys = new Set();
-    for (const inv of invoices) {
-      const k = getInvoiceMonthKey(inv);
-      if (k) keys.add(k);
+    for (const entry of invoicesWithMonth) {
+      if (entry.monthKey) keys.add(entry.monthKey);
     }
     return Array.from(keys).sort((a, b) => b.localeCompare(a));
-  }, [invoices]);
+  }, [invoicesWithMonth]);
 
   const filteredInvoices = useMemo(() => {
     if (monthFilter === 'all') return invoices;
-    return invoices.filter((inv) => getInvoiceMonthKey(inv) === monthFilter);
-  }, [invoices, monthFilter]);
+    return invoicesWithMonth
+      .filter((entry) => entry.monthKey === monthFilter)
+      .map((entry) => entry.inv);
+  }, [invoices, invoicesWithMonth, monthFilter]);
 
   const gstTotals = useMemo(() => {
     return filteredInvoices.reduce(

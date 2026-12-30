@@ -119,6 +119,8 @@ const invoiceSchema = new mongoose.Schema(
 
 invoiceSchema.index({ user: 1, createdAt: -1 });
 invoiceSchema.index({ user: 1, invoiceNo: 1 });
+invoiceSchema.index({ user: 1, totalAfterTax: -1, createdAt: -1 });
+invoiceSchema.index({ user: 1, totalAfterTax: 1, createdAt: -1 });
 
 const Invoice = mongoose.model('Invoice', invoiceSchema);
 export default Invoice;

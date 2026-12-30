@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import { formatINR } from './numberToWords';
 import { hexToRgb, isDarkHex, mixRgb } from './invoiceThemes';
 
@@ -1030,6 +1029,9 @@ export async function downloadInvoicePdf(
   if (!invoiceData) {
     throw new Error('Invoice data is missing for PDF generation.');
   }
+
+  // Lazy-load jsPDF only when exporting or sharing a PDF
+  const { jsPDF } = await import('jspdf');
 
   const pdf = new jsPDF({
     orientation: 'portrait',
