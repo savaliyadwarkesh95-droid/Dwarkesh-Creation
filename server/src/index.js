@@ -5,6 +5,7 @@ import connectDB from './config/db.js';
 import authRoutes from './routes/auth.js';
 import invoiceRoutes from './routes/invoices.js';
 import templateRoutes from './routes/template.js';
+import partyRoutes from './routes/parties.js';
 
 dotenv.config();
 
@@ -52,6 +53,7 @@ app.use('/api', async (req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/template', templateRoutes);
+app.use('/api/parties', partyRoutes);
 
 // Global error fallback
 app.use((err, req, res, next) => {

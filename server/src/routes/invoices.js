@@ -1,6 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 import Invoice from '../models/Invoice.js';
+import Party from '../models/Party.js';
 import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -205,6 +206,7 @@ router.post('/', async (req, res) => {
       partyAddressLine1: payload.partyAddressLine1?.trim() || '',
       partyAddressLine2: payload.partyAddressLine2?.trim() || '',
       partyGst: (payload.partyGst || '').trim().toUpperCase(),
+      partyPhone: payload.partyPhone?.trim() || '',
 
       invoiceNo,
       invoiceDate,
@@ -239,6 +241,29 @@ router.post('/', async (req, res) => {
       forCompany: payload.forCompany?.trim() || 'For, Dwarkesh Creation',
       signatoryTitle: payload.signatoryTitle?.trim() || 'Proprietor',
     });
+
+    // Remember party in directory automatically for future auto-fill
+    try {
+      const partyNameLower = partyName.toLowerCase();
+      const existingParty = await Party.findOne({ user: req.user._id, partyNameLower });
+      await Party.findOneAndUpdate(
+        { user: req.user._id, partyNameLower },
+        {
+          $set: {
+            user: req.user._id,
+            partyName,
+            partyNameLower,
+            partyAddressLine1: payload.partyAddressLine1?.trim() || '',
+            partyAddressLine2: payload.partyAddressLine2?.trim() || '',
+            partyGst: (payload.partyGst || '').trim().toUpperCase(),
+            phone: payload.partyPhone?.trim() || existingParty?.phone || '',
+          },
+        },
+        { upsert: true }
+      );
+    } catch (partyErr) {
+      console.warn('Auto-save party skipped:', partyErr.message);
+    }
 
     res.status(201).json({
       message: 'Invoice saved to history successfully',

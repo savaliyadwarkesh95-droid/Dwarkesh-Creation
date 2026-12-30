@@ -72,3 +72,19 @@ export const templateApi = {
       method: 'DELETE',
     }),
 };
+
+export const partyApi = {
+  list: (search = '') => {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    return apiRequest(`/parties${qs}`);
+  },
+  save: (payload) =>
+    apiRequest('/parties', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  remove: (id) =>
+    apiRequest(`/parties/${id}`, {
+      method: 'DELETE',
+    }),
+};

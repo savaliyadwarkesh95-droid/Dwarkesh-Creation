@@ -61,6 +61,7 @@ const invoiceSchema = new mongoose.Schema(
     partyAddressLine1: { type: String, trim: true, default: '' },
     partyAddressLine2: { type: String, trim: true, default: '' },
     partyGst: { type: String, trim: true, uppercase: true, default: '' },
+    partyPhone: { type: String, trim: true, default: '' },
 
     invoiceNo: {
       type: String,

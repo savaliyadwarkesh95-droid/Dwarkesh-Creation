@@ -1,11 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, Lock, Printer } from 'lucide-react';
+import {
+  ArrowLeft,
+  CopyPlus,
+  Download,
+  Lock,
+  MessageCircle,
+  Printer,
+} from 'lucide-react';
 import Navbar from '../components/Navbar';
 import InvoiceTemplate from '../components/InvoiceTemplate';
 import ResponsiveInvoiceStage from '../components/ResponsiveInvoiceStage';
 import { invoiceApi } from '../utils/api';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
+import { shareInvoiceOnWhatsApp } from '../utils/whatsappShare';
 
 export default function HistoryDetailPage() {
   const { id } = useParams();
@@ -48,6 +56,16 @@ export default function HistoryDetailPage() {
     }
   };
 
+  const handleDuplicate = () => {
+    if (!invoice) return;
+    navigate('/create', { state: { duplicateFrom: invoice } });
+  };
+
+  const handleWhatsAppShare = async () => {
+    if (!invoice) return;
+    await shareInvoiceOnWhatsApp(invoice, invoice.partyPhone);
+  };
+
   return (
     <div className="min-h-screen bg-[#FAF6EE] pb-14">
       <Navbar />
@@ -66,7 +84,7 @@ export default function HistoryDetailPage() {
             </button>
 
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h1 className="font-serif text-lg sm:text-xl font-bold text-maroon-800">
                   {invoice ? `Invoice ${invoice.invoiceNo}` : 'Saved Tax Invoice'}
                 </h1>
@@ -84,11 +102,29 @@ export default function HistoryDetailPage() {
           </div>
 
           {invoice && (
-            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2">
+              <button
+                type="button"
+                onClick={handleDuplicate}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDD0B8] bg-[#FAF6EE] px-3.5 py-2.5 text-xs font-bold text-[#4A3B32] hover:bg-[#F2E9D8]"
+              >
+                <CopyPlus className="h-4 w-4" />
+                Duplicate as New
+              </button>
+
+              <button
+                type="button"
+                onClick={handleWhatsAppShare}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#16A34A] px-3.5 py-2.5 text-xs font-bold text-white hover:bg-[#15803D]"
+              >
+                <MessageCircle className="h-4 w-4" />
+                WhatsApp
+              </button>
+
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDD0B8] bg-white px-4 py-2.5 text-xs font-bold text-[#3D2E25] hover:bg-[#FAF6EE]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DDD0B8] bg-white px-3.5 py-2.5 text-xs font-bold text-[#3D2E25] hover:bg-[#FAF6EE]"
               >
                 <Printer className="h-4 w-4" />
                 Print

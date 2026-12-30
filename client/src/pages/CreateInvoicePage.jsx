@@ -1,29 +1,38 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   BookmarkCheck,
+  Building2,
   Calculator,
   Check,
   CheckCircle2,
+  CopyCheck,
   Download,
   FilePlus2,
   History,
   LayoutTemplate,
+  MessageCircle,
   Palette,
+  Phone,
   Plus,
   RotateCcw,
   Save,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import InvoiceTemplate from '../components/InvoiceTemplate';
 import ResponsiveInvoiceStage from '../components/ResponsiveInvoiceStage';
-import { invoiceApi, templateApi } from '../utils/api';
+import { invoiceApi, partyApi, templateApi } from '../utils/api';
 import {
   formatDateDDMMYYYY,
   numberToIndianRupeesWords,
 } from '../utils/numberToWords';
 import { downloadInvoicePdf } from '../utils/pdfGenerator';
+import { shareInvoiceOnWhatsApp } from '../utils/whatsappShare';
 import {
   ACCENT_SWATCHES,
   BACKGROUND_SWATCHES,
@@ -57,6 +66,7 @@ const buildInitialInvoice = (nextInvoiceNo = 'DC-001', savedTemplate = null) => 
     partyAddressLine1: '',
     partyAddressLine2: '',
     partyGst: '',
+    partyPhone: '',
 
     invoiceNo: nextInvoiceNo,
     invoiceDate: formatDateDDMMYYYY(new Date()),
@@ -168,9 +178,21 @@ function recalculateTotals(invoiceData, customWordsEdited = false) {
 
 export default function CreateInvoicePage() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [invoice, setInvoice] = useState(() => buildInitialInvoice('DC-001'));
   const [savedUserTemplate, setSavedUserTemplate] = useState(null);
+  const [savedParties, setSavedParties] = useState([]);
+  const [showPartyManager, setShowPartyManager] = useState(false);
+  const [partyForm, setPartyForm] = useState({
+    partyName: '',
+    partyAddressLine1: '',
+    partyAddressLine2: '',
+    partyGst: '',
+    phone: '',
+  });
+  const [savingParty, setSavingParty] = useState(false);
+  const [duplicateNotice, setDuplicateNotice] = useState('');
   const [autoCalc, setAutoCalc] = useState(true);
   const [wordsManuallyEdited, setWordsManuallyEdited] = useState(false);
   const [customColorsTouched, setCustomColorsTouched] = useState(false);
@@ -200,13 +222,28 @@ export default function CreateInvoicePage() {
     setInvoice((prev) => ({ ...prev, accentColor: hex }));
   };
 
+  const applyPartyToInvoice = (party) => {
+    if (!party) return;
+    setInvoice((prev) => ({
+      ...prev,
+      partyName: party.partyName || '',
+      partyAddressLine1: party.partyAddressLine1 || '',
+      partyAddressLine2: party.partyAddressLine2 || '',
+      partyGst: party.partyGst || '',
+      partyPhone: party.phone || '',
+    }));
+  };
+
   useEffect(() => {
     let active = true;
+    const duplicateSource = location.state?.duplicateFrom || null;
+
     async function loadInitialWorkspace() {
       try {
-        const [numRes, tplRes] = await Promise.all([
+        const [numRes, tplRes, partyRes] = await Promise.all([
           invoiceApi.getNextNumber().catch(() => null),
           templateApi.get().catch(() => null),
+          partyApi.list().catch(() => null),
         ]);
         if (!active) return;
 
@@ -216,7 +253,74 @@ export default function CreateInvoicePage() {
           setSavedUserTemplate(userTpl);
           setCustomColorsTouched(true);
         }
-        setInvoice(buildInitialInvoice(nextNo, userTpl));
+        if (partyRes?.parties) {
+          setSavedParties(partyRes.parties);
+        }
+
+        if (duplicateSource) {
+          const clonedItems =
+            Array.isArray(duplicateSource.items) && duplicateSource.items.length > 0
+              ? duplicateSource.items.map((it) => ({
+                  srNo: it.srNo || '',
+                  particulars: it.particulars || '',
+                  hsnSac: it.hsnSac || '',
+                  qty: it.qty || '',
+                  rate: it.rate || '',
+                  amount: it.amount || '',
+                }))
+              : [createEmptyRow('1')];
+
+          const draft = recalculateTotals(
+            {
+              ...buildInitialInvoice(nextNo, userTpl),
+              templateId: duplicateSource.templateId || userTpl?.templateId || 'classic',
+              backgroundColor:
+                duplicateSource.backgroundColor || userTpl?.backgroundColor || '#f6e9a6',
+              accentColor: duplicateSource.accentColor || userTpl?.accentColor || '#8f0b0b',
+              headerGreeting: duplicateSource.headerGreeting ?? 'Shree Ganeshaya Namah',
+              invoiceTitle: duplicateSource.invoiceTitle || 'TAX INVOICE',
+              headerPhone: duplicateSource.headerPhone ?? 'Mo. 76987 88783',
+              companyName: duplicateSource.companyName || 'Dwarkesh Creation',
+              companyTagline:
+                duplicateSource.companyTagline ?? 'All Types Exclusive Fancy Embroidery Work',
+              companyAddress:
+                duplicateSource.companyAddress ??
+                '31, 2nd Floor, R.K. Ind., Kapodara, Varachha Road, Surat.',
+              companyGst: duplicateSource.companyGst ?? '24GBHPS1073M1Z8',
+              partyName: duplicateSource.partyName || '',
+              partyAddressLine1: duplicateSource.partyAddressLine1 || '',
+              partyAddressLine2: duplicateSource.partyAddressLine2 || '',
+              partyGst: duplicateSource.partyGst || '',
+              partyPhone: duplicateSource.partyPhone || '',
+              invoiceNo: nextNo,
+              invoiceDate: formatDateDDMMYYYY(new Date()),
+              chNo: '',
+              chDate: '',
+              items: clonedItems,
+              discountPercent: duplicateSource.discountPercent ?? '10',
+              sgstPercent: duplicateSource.sgstPercent ?? '2.5',
+              cgstPercent: duplicateSource.cgstPercent ?? '2.5',
+              igstPercent: duplicateSource.igstPercent ?? '',
+              terms:
+                Array.isArray(duplicateSource.terms) && duplicateSource.terms.length > 0
+                  ? [...duplicateSource.terms]
+                  : buildInitialInvoice(nextNo, userTpl).terms,
+              forCompany: duplicateSource.forCompany || 'For, Dwarkesh Creation',
+              signatoryTitle: duplicateSource.signatoryTitle || 'Proprietor',
+            },
+            false
+          );
+          setCustomColorsTouched(true);
+          setInvoice(draft);
+          setDuplicateNotice(
+            `Duplicated from Invoice ${duplicateSource.invoiceNo} with new Invoice No. ${nextNo}.`
+          );
+          if (typeof window !== 'undefined' && window.history?.replaceState) {
+            window.history.replaceState({}, document.title);
+          }
+        } else {
+          setInvoice(buildInitialInvoice(nextNo, userTpl));
+        }
       } catch (err) {
         console.error('Could not initialize invoice template:', err);
       }
@@ -225,7 +329,7 @@ export default function CreateInvoicePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [location.state]);
 
   const handleFieldChange = (field, value) => {
     if (field === 'amountInWords') {
@@ -378,8 +482,66 @@ export default function CreateInvoicePage() {
     }
   };
 
+  const handleSaveCurrentParty = async () => {
+    setError('');
+    if (!invoice.partyName.trim()) {
+      setError('Enter Party Name (M/s.) on the invoice first to save to directory.');
+      return;
+    }
+    try {
+      const res = await partyApi.save({
+        partyName: invoice.partyName,
+        partyAddressLine1: invoice.partyAddressLine1,
+        partyAddressLine2: invoice.partyAddressLine2,
+        partyGst: invoice.partyGst,
+        phone: invoice.partyPhone,
+      });
+      setSavedParties((prev) => {
+        const filtered = prev.filter((p) => p._id !== res.party._id);
+        return [res.party, ...filtered];
+      });
+      setTemplateNotice(`Saved party "${res.party.partyName}" to your quick-fill directory.`);
+    } catch (err) {
+      setError(err.message || 'Could not save party.');
+    }
+  };
+
+  const handlePartyFormSubmit = async (e) => {
+    e.preventDefault();
+    if (!partyForm.partyName.trim()) return;
+    setSavingParty(true);
+    try {
+      const res = await partyApi.save(partyForm);
+      setSavedParties((prev) => {
+        const filtered = prev.filter((p) => p._id !== res.party._id);
+        return [res.party, ...filtered];
+      });
+      setPartyForm({
+        partyName: '',
+        partyAddressLine1: '',
+        partyAddressLine2: '',
+        partyGst: '',
+        phone: '',
+      });
+    } catch (err) {
+      setError(err.message || 'Failed to save party.');
+    } finally {
+      setSavingParty(false);
+    }
+  };
+
+  const handleDeleteParty = async (partyId) => {
+    try {
+      await partyApi.remove(partyId);
+      setSavedParties((prev) => prev.filter((p) => p._id !== partyId));
+    } catch (err) {
+      setError(err.message || 'Could not remove party.');
+    }
+  };
+
   const handleSaveAndDownload = async () => {
     setError('');
+    setDuplicateNotice('');
 
     if (!invoice.partyName.trim()) {
       setError('Please enter Party Name (M/s.) before saving.');
@@ -424,6 +586,11 @@ export default function CreateInvoicePage() {
     try {
       const res = await invoiceApi.create(payload);
       setSavedRecord(res.invoice);
+      // Refresh saved parties list (invoice save auto-saves party)
+      partyApi
+        .list()
+        .then((pRes) => pRes?.parties && setSavedParties(pRes.parties))
+        .catch(() => {});
       // Generate & download crisp vector A4 PDF right after saving to MongoDB
       await downloadInvoicePdf(res.invoice, res.invoice.invoiceNo);
     } catch (err) {
@@ -550,6 +717,23 @@ export default function CreateInvoicePage() {
           </div>
         )}
 
+        {/* Duplicate Notice Banner */}
+        {duplicateNotice && (
+          <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300 bg-sky-50 px-5 py-3 text-xs sm:text-sm font-semibold text-sky-950 shadow-sm">
+            <div className="flex items-center gap-2">
+              <CopyCheck className="h-4 w-4 shrink-0 text-sky-700" />
+              <span>{duplicateNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDuplicateNotice('')}
+              className="rounded-lg p-1 text-sky-700 hover:bg-sky-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
         {/* Saved Confirmation Banner */}
         {savedRecord && (
           <div className="no-print mb-6 flex flex-col gap-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
@@ -575,6 +759,19 @@ export default function CreateInvoicePage() {
               </button>
               <button
                 type="button"
+                onClick={() =>
+                  shareInvoiceOnWhatsApp(
+                    savedRecord,
+                    savedRecord.partyPhone || invoice.partyPhone
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#16A34A] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#15803D]"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Share on WhatsApp
+              </button>
+              <button
+                type="button"
                 onClick={() => navigate(`/history/${savedRecord._id}`)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-700/30 bg-white px-3.5 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
               >
@@ -592,6 +789,186 @@ export default function CreateInvoicePage() {
             </div>
           </div>
         )}
+
+        {/* Saved Party Auto-Fill Bar */}
+        <section className="no-print mb-5 rounded-2xl border border-[#E5D8C0] bg-[#FFFDF8] p-4 shadow-sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#5C493E] shrink-0">
+                <Users className="h-4 w-4 text-maroon-700" />
+                Party Auto-Fill
+              </span>
+              <select
+                value=""
+                onChange={(e) => {
+                  const chosen = savedParties.find((p) => p._id === e.target.value);
+                  if (chosen) applyPartyToInvoice(chosen);
+                }}
+                className="w-full sm:max-w-sm rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-[#221A15] outline-none focus:border-maroon-700"
+              >
+                <option value="">
+                  {savedParties.length > 0
+                    ? `Select saved party (${savedParties.length} saved)...`
+                    : 'No saved parties yet — saved automatically when you bill'}
+                </option>
+                {savedParties.map((p) => (
+                  <option key={p._id} value={p._id}>
+                    {p.partyName}
+                    {p.partyGst ? ` (${p.partyGst})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSaveCurrentParty}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs font-bold text-[#3D2E25] hover:border-maroon-700/40 hover:bg-[#FAF6EE]"
+              >
+                <UserPlus className="h-3.5 w-3.5 text-maroon-700" />
+                Save Current Party
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPartyManager((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD0B8] bg-[#FAF6EE] px-3 py-2 text-xs font-bold text-maroon-800 hover:bg-[#F2E9D8]"
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                {showPartyManager ? 'Hide Directory' : `Manage (${savedParties.length})`}
+              </button>
+            </div>
+          </div>
+
+          {/* Live autocomplete suggestion chips when typing M/s. */}
+          {invoice.partyName.trim().length >= 2 &&
+            savedParties.some(
+              (p) =>
+                p.partyName.toLowerCase().includes(invoice.partyName.trim().toLowerCase()) &&
+                p.partyName.toLowerCase() !== invoice.partyName.trim().toLowerCase()
+            ) && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EFE5D2] pt-2.5">
+                <span className="text-[11px] font-bold text-[#7C6755]">Suggestions:</span>
+                {savedParties
+                  .filter(
+                    (p) =>
+                      p.partyName
+                        .toLowerCase()
+                        .includes(invoice.partyName.trim().toLowerCase()) &&
+                      p.partyName.toLowerCase() !== invoice.partyName.trim().toLowerCase()
+                  )
+                  .slice(0, 4)
+                  .map((p) => (
+                    <button
+                      key={p._id}
+                      type="button"
+                      onClick={() => applyPartyToInvoice(p)}
+                      className="inline-flex items-center gap-1 rounded-full border border-maroon-700/25 bg-maroon-50 px-3 py-1 text-xs font-bold text-maroon-800 hover:bg-maroon-100"
+                    >
+                      {p.partyName}
+                      {p.partyGst ? ` • ${p.partyGst}` : ''}
+                    </button>
+                  ))}
+              </div>
+            )}
+
+          {/* Collapsible Party Directory Manager */}
+          {showPartyManager && (
+            <div className="mt-4 border-t border-[#EFE5D2] pt-4 space-y-4">
+              <form
+                onSubmit={handlePartyFormSubmit}
+                className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6"
+              >
+                <input
+                  type="text"
+                  value={partyForm.partyName}
+                  onChange={(e) =>
+                    setPartyForm((prev) => ({ ...prev, partyName: e.target.value }))
+                  }
+                  placeholder="Party Name (M/s.) *"
+                  required
+                  className="rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs outline-none focus:border-maroon-700 lg:col-span-2"
+                />
+                <input
+                  type="text"
+                  value={partyForm.partyGst}
+                  onChange={(e) =>
+                    setPartyForm((prev) => ({ ...prev, partyGst: e.target.value.toUpperCase() }))
+                  }
+                  placeholder="Party GSTIN"
+                  className="rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs uppercase outline-none focus:border-maroon-700"
+                />
+                <input
+                  type="tel"
+                  value={partyForm.phone}
+                  onChange={(e) =>
+                    setPartyForm((prev) => ({ ...prev, phone: e.target.value }))
+                  }
+                  placeholder="WhatsApp / Mobile"
+                  className="rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs outline-none focus:border-maroon-700"
+                />
+                <input
+                  type="text"
+                  value={partyForm.partyAddressLine1}
+                  onChange={(e) =>
+                    setPartyForm((prev) => ({ ...prev, partyAddressLine1: e.target.value }))
+                  }
+                  placeholder="Address Line 1"
+                  className="rounded-xl border border-[#DDD0B8] bg-white px-3 py-2 text-xs outline-none focus:border-maroon-700"
+                />
+                <button
+                  type="submit"
+                  disabled={savingParty}
+                  className="rounded-xl bg-maroon-700 px-3 py-2 text-xs font-bold text-white hover:bg-maroon-800 disabled:opacity-60"
+                >
+                  {savingParty ? 'Saving...' : '+ Add Party'}
+                </button>
+              </form>
+
+              {savedParties.length > 0 && (
+                <div className="max-h-52 overflow-y-auto divide-y divide-[#EFE5D2] rounded-xl border border-[#EFE5D2] bg-white">
+                  {savedParties.map((p) => (
+                    <div
+                      key={p._id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#221A15]">{p.partyName}</p>
+                        <p className="text-[11px] text-[#7C6755]">
+                          {[p.partyAddressLine1, p.partyAddressLine2, p.partyGst && `GST: ${p.partyGst}`]
+                            .filter(Boolean)
+                            .join(' • ') || 'No extra details'}
+                          {p.phone && (
+                            <span className="ml-2 inline-flex items-center gap-0.5 font-semibold text-emerald-700">
+                              <Phone className="h-3 w-3" /> {p.phone}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => applyPartyToInvoice(p)}
+                          className="rounded-lg bg-maroon-50 px-2.5 py-1 text-[11px] font-bold text-maroon-800 hover:bg-maroon-100"
+                        >
+                          Fill Bill
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteParty(p._id)}
+                          title="Delete saved party"
+                          className="rounded-lg p-1 text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
 
         {/* Design Studio: Template & Background Color Controls */}
         <section className="no-print mb-6 rounded-2xl border border-[#E5D8C0] bg-[#FFFDF8] p-4 sm:p-5 shadow-sm">
